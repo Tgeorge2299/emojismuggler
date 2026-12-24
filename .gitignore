@@ -23,3 +23,9 @@ prompt-flat.txt
 out*.txt
 back.txt
 recovered*.txt
+instruction.txt
+prompt2.txt
+real.txt
+banana.txt
+*.txt
+!requirements.txt

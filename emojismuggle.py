@@ -844,6 +844,43 @@ def split_alphabet(args) -> list:
     return [args.char]
 
 
+# Typographic characters that have an obvious ASCII spelling. Anything not in
+# here is decomposed (e -> e) and then dropped if it still is not ASCII.
+_ASCII_MAP = {
+    "\u2014": "-", "\u2013": "-", "\u2012": "-", "\u2015": "-", "\u2212": "-",
+    "\u2018": "'", "\u2019": "'", "\u201a": "'", "\u201b": "'", "\u2032": "'",
+    "\u201c": '"', "\u201d": '"', "\u201e": '"', "\u201f": '"', "\u2033": '"',
+    "\u2026": "...", "\u2022": "*", "\u00b7": ".", "\u2039": "<", "\u203a": ">",
+    "\u2192": "->", "\u2190": "<-", "\u2194": "<->", "\u21d2": "=>",
+    "\u00a0": " ", "\u2007": " ", "\u202f": " ", "\u2028": " ", "\u2029": " ",
+    "\u00ab": '"', "\u00bb": '"', "\u00a9": "(c)", "\u00ae": "(r)",
+    "\u2122": "(tm)", "\u00b0": "deg", "\u00d7": "x", "\u00f7": "/",
+}
+
+
+def flatten_ascii(text: str) -> str:
+    """Reduce text to printable ASCII on a single line, for the tag channel.
+
+    Typographic punctuation is spelled out, accented letters are decomposed to
+    their base letter, and anything still outside 0x20-0x7E is dropped. All
+    whitespace collapses to single spaces, because tag mode cannot carry a
+    newline. This is lossy by design -- it is the price of the one channel a
+    model may read without being told to decode.
+    """
+    out = []
+    for ch in text:
+        if ch in _ASCII_MAP:
+            out.append(_ASCII_MAP[ch])
+        elif 0x20 <= ord(ch) <= 0x7E:
+            out.append(ch)
+        elif ch.isspace():
+            out.append(" ")
+        else:
+            decomposed = unicodedata.normalize("NFKD", ch)
+            out.append("".join(c for c in decomposed if 0x20 <= ord(c) <= 0x7E))
+    return " ".join("".join(out).split())
+
+
 # --------------------------------------------------------------------------
 # helpers
 # --------------------------------------------------------------------------
@@ -1184,6 +1221,8 @@ def cmd_inject(args):
     instruction = INJECT_TEMPLATES[args.template].format(
         payload=raw.decode("utf-8", "replace")
     )
+    if args.flatten:
+        instruction = flatten_ascii(instruction)
     data = instruction.encode("utf-8")
 
     hint = args.hint
@@ -1718,6 +1757,9 @@ def build_parser():
                      default="none")
     inj.add_argument("--hint", default="",
                      help="visible decode instruction to prepend (needed for vs/zw)")
+    inj.add_argument("--flatten", action="store_true",
+                     help="reduce the instruction to printable ASCII on one line, "
+                          "so the tag channel can carry it")
     inj.add_argument("--fragments", type=int, default=0,
                      help="split the payload into N runs hidden at word boundaries")
     inj.add_argument("--max-run", type=int, default=0,

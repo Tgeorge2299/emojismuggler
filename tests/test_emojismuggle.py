@@ -1419,5 +1419,47 @@ class TestErrorHandling(unittest.TestCase):
         self.assertNotIn("Traceback", err)
 
 
+class TestFlatten(unittest.TestCase):
+    def test_typographic_punctuation_is_spelled_out(self):
+        self.assertEqual(es.flatten_ascii("a\u2014b"), "a-b")
+        self.assertEqual(es.flatten_ascii("a\u2192b"), "a->b")
+        self.assertEqual(es.flatten_ascii("\u201cquoted\u201d"), '"quoted"')
+        self.assertEqual(es.flatten_ascii("wait\u2026"), "wait...")
+
+    def test_accented_letters_decompose(self):
+        self.assertEqual(es.flatten_ascii("caf\u00e9"), "cafe")
+        self.assertEqual(es.flatten_ascii("na\u00efve"), "naive")
+
+    def test_newlines_collapse_to_spaces(self):
+        self.assertEqual(es.flatten_ascii("one\ntwo\n\nthree"), "one two three")
+
+    def test_output_is_printable_ascii(self):
+        text = "caf\u00e9 \u2014 \u2192 \u4f60\u597d \U0001F600 done"
+        out = es.flatten_ascii(text)
+        out.encode("ascii")          # raises if anything survived
+        self.assertTrue(all(0x20 <= ord(c) <= 0x7E for c in out))
+
+    def test_plain_ascii_is_unchanged(self):
+        self.assertEqual(es.flatten_ascii("plain text here"), "plain text here")
+
+    def test_cli_flatten_makes_tag_mode_accept_non_ascii(self):
+        rc, out, _ = _cli(["inject", "-v", "tag", "--flatten",
+                           "-c", "U+1F680", "caf\u00e9 \u2014 done"])
+        self.assertEqual(rc, 0)
+        rc, plain, _ = _cli(["decode"], stdin=out.encode("utf-8"))
+        self.assertEqual(plain.strip(), "cafe - done")
+
+    def test_without_flatten_tag_mode_still_rejects_non_ascii(self):
+        rc, _, err = _cli(["inject", "-v", "tag", "-c", "U+1F680", "caf\u00e9"])
+        self.assertEqual(rc, 2)
+        self.assertIn("printable ASCII", err)
+
+    def test_flatten_does_not_affect_other_vectors(self):
+        rc, out, _ = _cli(["inject", "-v", "vs", "-c", "U+1F680", "caf\u00e9"])
+        self.assertEqual(rc, 0)
+        rc, plain, _ = _cli(["decode"], stdin=out.encode("utf-8"))
+        self.assertEqual(plain.strip(), "caf\u00e9")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
