@@ -1461,5 +1461,47 @@ class TestFlatten(unittest.TestCase):
         self.assertEqual(plain.strip(), "caf\u00e9")
 
 
+class TestClip(unittest.TestCase):
+    """--clip copies the result; skipped when no clipboard tool is present."""
+
+    def setUp(self):
+        self.have = any(
+            __import__("shutil").which(t) for t in ("xclip", "xsel", "wl-copy")
+        )
+
+    def test_inject_clip_reports_the_copy(self):
+        if not self.have:
+            self.skipTest("no clipboard tool")
+        rc, out, err = _cli(["inject", "-v", "tag", "-c", "U+1F680",
+                             "--clip", "clip me"])
+        self.assertEqual(rc, 0)
+        self.assertIn("copied", err)
+        self.assertIn("chars to the clipboard", err)
+
+    def test_inject_clip_puts_the_payload_on_the_clipboard(self):
+        if not self.have:
+            self.skipTest("no clipboard tool")
+        import subprocess
+        rc, out, _ = _cli(["inject", "-v", "tag", "-c", "U+1F680",
+                           "--clip", "clip round trip"])
+        self.assertEqual(rc, 0)
+        back = subprocess.run(["xclip", "-selection", "clipboard", "-o"],
+                              capture_output=True, text=True).stdout
+        self.assertEqual(back.rstrip("\n"), out.rstrip("\n"))
+
+    def test_exfil_clip(self):
+        if not self.have:
+            self.skipTest("no clipboard tool")
+        rc, out, err = _cli(["exfil", "--url", "https://c.example/x",
+                             "-v", "none", "--clip"])
+        self.assertEqual(rc, 0)
+        self.assertIn("copied", err)
+
+    def test_clip_is_off_by_default(self):
+        rc, out, err = _cli(["inject", "-v", "tag", "-c", "U+1F680", "x"])
+        self.assertEqual(rc, 0)
+        self.assertNotIn("copied", err)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

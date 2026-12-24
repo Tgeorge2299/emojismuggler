@@ -1278,6 +1278,13 @@ def cmd_inject(args):
 
     write_out(args, result)
 
+    if args.clip:
+        if to_clipboard(result):
+            sys.stderr.write("copied %d chars to the clipboard\n" % len(result))
+        else:
+            sys.stderr.write("emojismuggle: no clipboard tool (xclip/xsel/wl-copy)\n")
+            return 3
+
     if args.stats:
         readable = args.vector in READABLE_UNAIDED and not ob_hint
         sys.stderr.write(
@@ -1324,6 +1331,12 @@ def cmd_exfil(args):
             return 2
         result = args.carrier + blob + "\n\n" + markup
     write_out(args, result)
+    if args.clip:
+        if to_clipboard(result):
+            sys.stderr.write("copied %d chars to the clipboard\n" % len(result))
+        else:
+            sys.stderr.write("emojismuggle: no clipboard tool (xclip/xsel/wl-copy)\n")
+            return 3
     if args.stats:
         sys.stderr.write(
             "style=%s chunk=%d param=%s vector=%s\n"
@@ -1771,6 +1784,8 @@ def build_parser():
                      help="key for --obfuscate xor")
     inj.add_argument("--no-frame", dest="frame", action="store_false")
     inj.add_argument("--compress", action="store_true")
+    inj.add_argument("--clip", action="store_true",
+                     help="also copy the result to the clipboard")
     inj.add_argument("--stats", action="store_true")
     inj.set_defaults(func=cmd_inject, frame=True)
 
@@ -1796,6 +1811,8 @@ def build_parser():
                     help="visible text the instruction hides inside; a bare "
                          "codepoint like U+1F680 is substituted")
     ex.add_argument("--compress", action="store_true")
+    ex.add_argument("--clip", action="store_true",
+                    help="also copy the result to the clipboard")
     ex.add_argument("--stats", action="store_true")
     ex.set_defaults(func=cmd_exfil)
 
