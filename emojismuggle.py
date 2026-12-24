@@ -865,6 +865,33 @@ def parse_carrier(s: str) -> str:
         )
 
 
+_CODEPOINT_RE = re.compile(r"^(?:[Uu]\+|0[xX])([0-9A-Fa-f]{1,6})$")
+_CODEPOINT_PREFIX_RE = re.compile(r"^(?:[Uu]\+|0[xX])")
+
+
+def parse_carrier_text(s: str) -> str:
+    """Like parse_carrier, but a whole sentence is allowed.
+
+    `inject -c` and `exfil -c` take visible text, not a single character, so a
+    codepoint is only substituted when the argument is *exactly* a codepoint.
+    That keeps `-c "Dear Bob,"` working while making `-c U+1F680` mean the
+    rocket instead of the literal string. A malformed codepoint is an error
+    rather than silent literal text -- the intent was clearly a codepoint.
+    """
+    t = s.strip()
+    m = _CODEPOINT_RE.match(t)
+    if m:
+        try:
+            return chr(int(m.group(1), 16))
+        except (ValueError, OverflowError):
+            raise argparse.ArgumentTypeError("bad codepoint %r" % s)
+    if _CODEPOINT_PREFIX_RE.match(t) and not any(c.isspace() for c in t):
+        raise argparse.ArgumentTypeError(
+            "bad codepoint %r -- expected U+XXXX or 0xXXXX" % s
+        )
+    return s
+
+
 def _first_emoji_index(text: str) -> int:
     m = re.search(
         "[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\u2190-\u21FF]", text
@@ -1681,8 +1708,9 @@ def build_parser():
     add_io(inj)
     inj.add_argument("-v", "--vector", choices=MODES, default="tag",
                      help="channel (default: tag -- the one a model reads unaided)")
-    inj.add_argument("-c", "--carrier", default="",
-                     help="visible text the instruction hides inside")
+    inj.add_argument("-c", "--carrier", type=parse_carrier_text, default="",
+                     help="visible text the instruction hides inside; a bare "
+                          "codepoint like U+1F680 is substituted")
     inj.add_argument("--document", help="inject into a file instead of --carrier")
     inj.add_argument("--position", choices=("end", "start", "after-first-word"),
                      default="end")
@@ -1722,8 +1750,9 @@ def build_parser():
     ex.add_argument("-v", "--vector", choices=tuple(MODES) + ("none",),
                     default="tag",
                     help="hide the instruction in this channel (default: tag)")
-    ex.add_argument("-c", "--carrier", default="",
-                    help="visible text the instruction hides inside")
+    ex.add_argument("-c", "--carrier", type=parse_carrier_text, default="",
+                    help="visible text the instruction hides inside; a bare "
+                         "codepoint like U+1F680 is substituted")
     ex.add_argument("--compress", action="store_true")
     ex.add_argument("--stats", action="store_true")
     ex.set_defaults(func=cmd_exfil)

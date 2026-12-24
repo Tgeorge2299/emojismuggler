@@ -16,3 +16,10 @@ venv/
 # Local scratch
 /tmp/
 *.out.txt
+
+# scratch files the documented workflow creates
+prompt.txt
+prompt-flat.txt
+out*.txt
+back.txt
+recovered*.txt
